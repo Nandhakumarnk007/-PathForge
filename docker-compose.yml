@@ -1,0 +1,71 @@
+# PathForge Docker Compose
+# ========================
+# One command to launch the entire platform:
+#   docker compose up --build
+#
+# Services:
+#   - frontend (React + Vite) → http://localhost:5173
+#   - backend  (FastAPI)      → http://localhost:8000
+#   - redis    (cache/queue)  → localhost:6379
+#   - postgres (database)     → localhost:5435
+
+services:
+  # ---- Backend: FastAPI Planning Engine ----
+  backend:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql://pathforge:pathforge@postgres:5432/pathforge
+      - REDIS_URL=redis://redis:6379/0
+    volumes:
+      - ./backend:/app
+    depends_on:
+      - redis
+      - postgres
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ---- Frontend: React + Vite ----
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend/src:/app/src
+      - ./frontend/index.html:/app/index.html
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+  # ---- Redis: Cache & Task Queue ----
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+
+  # ---- PostgreSQL: Scenario & Benchmark Storage ----
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: pathforge
+      POSTGRES_USER: pathforge
+      POSTGRES_PASSWORD: pathforge
+    ports:
+      - "5435:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+
+volumes:
+  redis_data:
+  postgres_data:
